@@ -32,7 +32,14 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
         <label class="field"><span>Se vende por</span><select name="unit"><option value="pieza" ${p.unit==='pieza'?'selected':''}>Pieza</option><option value="kg" ${p.unit==='kg'?'selected':''}>Kilo · usar báscula</option></select></label>
         <label class="field"><span>¿Cómo te lo entregan?</span><select name="container">${Object.entries(CONTAINERS).map(([value,label])=>`<option value="${value}" ${(p.container||'caja')===value?'selected':''}>${label}</option>`).join('')}</select><small class="field-help" id="container-help"></small></label>
         <label class="field" id="pack-field"><span>Piezas dentro de cada caja, paquete o cajetilla</span><input name="pack" type="number" min="1" step="1" value="${p.pack}" inputmode="numeric" required><small class="field-help">Escribe 1 si no lo compras en cajas. Este dato permite contar las entregas.</small></label>
-        <label class="field"><span>Código de barras (opcional)</span><input name="code" maxlength="40" value="${esc(p.code)}" placeholder="Escanea o escribe el código" autocomplete="off"></label>
+        <div class="field">
+          <label for="product-code">Código de barras (opcional)</label>
+          <div class="barcode-field">
+            <input id="product-code" name="code" maxlength="40" value="${esc(p.code)}" placeholder="Escribe el código" autocomplete="off" aria-describedby="product-code-help">
+            <button class="secondary" type="button" id="scan-product-code">${icon('scan')} Usar pistola</button>
+          </div>
+          <small class="field-help" id="product-code-help">Escribe el código o toca «Usar pistola» y escanea la etiqueta.</small>
+        </div>
         <label class="field"><span>Precio de venta, en pesos</span><input name="price" inputmode="decimal" value="${p.price?(p.price/100).toFixed(2):''}" placeholder="0.00" required><small id="price-unit" class="field-help"></small></label>
         ${old?`<details class="advanced-edit"><summary>Corregir existencias contadas</summary><p>Solo úsalo si contaste el producto y el número del sistema es incorrecto. Las entregas se registran en Proveedores.</p><label class="field"><span>Existencia real en tienda</span><input name="stock" type="number" min="0" step="${p.unit==='kg'?'0.001':'1'}" inputmode="decimal" value="${p.stock}" required></label></details>`:'<p class="muted">Después de crearlo aparecerá aquí mismo para que anotes la cantidad recibida.</p>'}
         <div id="form-error" class="form-error" role="alert"></div>
@@ -50,7 +57,12 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
       const type=PRODUCT_TYPES.find(t=>t.art===kind.value);$('#kind-preview',form).innerHTML=art(type.art);
       if(!old){$('[name=category]',form).value=type.category;unit.value=type.unit;container.value=type.art==='egg'?'cartón':type.art==='cig'?'cajetilla':type.unit==='kg'?'ninguno':'caja';updateUnit();}
     };
-    $('[name=code]',form).onkeydown=event=>{if(event.key==='Enter')event.preventDefault();};
+    const code = $('[name=code]',form);
+    code.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
+    $('#scan-product-code',form).onclick = () => {
+      code.focus();
+      code.select();
+    };
     form.onsubmit=event=>{
       event.preventDefault();const data=new FormData(form);
       try {
@@ -89,6 +101,57 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
     onDelivery();
   }
   function addFromDelivery() { edit('',{supplier:activeSupplier}); }
+
+  function editDeliveryPackaging(id) {
+    const product = getState().products.find(p => p.id === id && p.supplier === activeSupplier);
+    if (!product) return;
+    const byWeight = product.unit === 'kg';
+    const currentContainer = byWeight || product.pack > 1 ? product.container || 'caja' : 'ninguno';
+    showModal('Editar cómo lo entregan', esc(nameOf(product)), `
+      <form id="delivery-packaging-form">
+        <label class="field"><span>¿Cómo te lo entregan?</span><select name="container">
+          ${Object.entries(CONTAINERS).map(([value, label]) => `<option value="${value}" ${value===currentContainer?'selected':''}>${value==='ninguno'&&!byWeight?'Solo piezas sueltas':label}</option>`).join('')}
+        </select></label>
+        ${byWeight
+          ? '<p class="muted">En la recepción seguirás anotando el peso total real.</p>'
+          : `<label class="field" id="delivery-pack-field"><span>Piezas por caja, paquete, cartón o cajetilla</span><input name="pack" type="number" min="2" step="1" inputmode="numeric" value="${product.pack>1?product.pack:''}" required><small class="field-help">También puedes contar las piezas sueltas que te entreguen.</small></label>`}
+        <div id="form-error" class="form-error" role="alert"></div>
+        <button class="primary full" type="submit">Guardar cómo lo entregan</button>
+      </form>`);
+    const form = $('#delivery-packaging-form', modal);
+    const container = form.elements.container;
+    const pack = form.elements.pack;
+    if (pack) {
+      const updatePack = () => {
+        const looseOnly = container.value === 'ninguno';
+        $('#delivery-pack-field', form).hidden = looseOnly;
+        pack.disabled = looseOnly;
+      };
+      container.onchange = updatePack;
+      updatePack();
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      const nextPack = pack && !pack.disabled ? Number(pack.value) : 1;
+      const counts = drafts.get(product.supplier).counts[id];
+      if ((container.value !== currentContainer || nextPack !== product.pack) &&
+          (counts?.boxes || counts?.containers)) {
+        error('Pon en cero los envases contados de esta presentación antes de cambiar cómo te la entregan. Después podrás volver a contarlos.');
+        return;
+      }
+      try {
+        const next = editProduct(getState(), id, { ...product, container: container.value, pack: nextPack });
+        if (commit(next)) {
+          modal.close();
+          render();
+          $(`#delivery-${id}`)?.querySelector('[data-action=edit-delivery-packaging]')?.focus();
+          toast('Forma de entrega actualizada.');
+        }
+      } catch (e) {
+        error(e.message);
+      }
+    };
+  }
   function supplierForm(originalName='') {
     const supplier=getState().suppliers.find(s=>s.name===originalName)||{name:'',visit:'',note:''};
     showModal(originalName?'Editar proveedor':'Nuevo proveedor','Escribe el nombre de quien te entrega la mercancía. Sus productos se agregan después.',`
@@ -127,7 +190,7 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
         const counts=draft.counts[p.id]||{},title=nameOf(p);
         const counter=(key,label,value,step='1')=>`<label class="delivery-counter"><span>${label}</span><div><button type="button" data-count-id="${p.id}" data-count-kind="${key}" data-delta="-1" aria-label="Quitar ${label} de ${esc(title)}">−</button><input aria-label="${label} de ${esc(title)}" data-count-id="${p.id}" data-count-kind="${key}" type="number" min="0" max="1000000" step="${step}" inputmode="${step==='1'?'numeric':'decimal'}" value="${value||0}"><button type="button" data-count-id="${p.id}" data-count-kind="${key}" data-delta="1" aria-label="Agregar ${label} de ${esc(title)}">+</button></div></label>`;
         const containerLabel=CONTAINERS[p.container]||'Cajas';
-        return `<article class="delivery-product" id="delivery-${p.id}"><div class="delivery-product-heading"><div class="delivery-art ${p.color}">${art(p.art)}</div><div><h3>${esc(p.name)}</h3><strong>${esc(p.detail)}</strong><small>Hay ${p.stock.toLocaleString('es-MX')} ${p.unit==='kg'?'kg':'piezas'} en tienda</small></div></div><div class="delivery-counters">${p.unit==='kg'?`${p.container&&p.container!=='ninguno'?counter('containers',`${containerLabel} recibidos`,counts.containers):''}${counter('kilos','Peso total en kilos',counts.kilos,'0.001')}`:`${p.pack>1?counter('boxes',`${containerLabel} de ${p.pack} piezas`,counts.boxes):''}${counter('pieces','Piezas sueltas',counts.pieces)}`}</div>${p.art==='egg'?`<p class="field-help">${p.unit==='kg'?'Cuenta los cartones y pesa todo el huevo recibido, sin el empaque.':'Cada cartón suma las piezas que configuraste.'} Registra la misma mercancía una sola vez: por piezas o por kilos.</p>`:''}<div class="delivery-line-result" id="result-${p.id}" aria-live="polite"></div></article>`;
+        return `<article class="delivery-product" id="delivery-${p.id}"><div class="delivery-product-heading"><div class="delivery-art ${p.color}">${art(p.art)}</div><div><h3>${esc(p.name)}</h3><strong>${esc(p.detail)}</strong><small>Hay ${p.stock.toLocaleString('es-MX')} ${p.unit==='kg'?'kg':'piezas'} en tienda</small></div></div><button class="table-action" type="button" data-action="edit-delivery-packaging" data-id="${esc(p.id)}" aria-label="Editar entrega de ${esc(title)}">Editar cómo lo entregan</button><div class="delivery-counters">${p.unit==='kg'?`${p.container&&p.container!=='ninguno'?counter('containers',`${containerLabel} recibidos`,counts.containers):''}${counter('kilos','Peso total en kilos',counts.kilos,'0.001')}`:`${p.pack>1?counter('boxes',`${containerLabel} de ${p.pack} piezas`,counts.boxes):''}${counter('pieces','Piezas sueltas',counts.pieces)}`}</div>${p.art==='egg'?`<p class="field-help">${p.unit==='kg'?'Cuenta los cartones y pesa todo el huevo recibido, sin el empaque.':'Cada cartón suma las piezas que configuraste.'} Registra la misma mercancía una sola vez: por piezas o por kilos.</p>`:''}<div class="delivery-line-result" id="result-${p.id}" aria-live="polite"></div></article>`;
       }).join('')||'<div class="panel empty-row">Aún no hay productos de este proveedor.<br>Toca “Producto no registrado” para agregar el primero.</div>'}</div></section>
       <aside class="panel delivery-summary"><div class="delivery-step"><span>2</span><h2>Revisa la entrega</h2></div><div id="delivery-totals" class="delivery-totals" aria-live="polite"></div>
       <form id="delivery-payment"><label class="field"><span>¿Cuánto cuesta toda la entrega?</span><input name="cost" inputmode="decimal" placeholder="Total que dice el proveedor" value="${esc(draft.cost)}" required></label>
@@ -189,5 +252,5 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
       }catch(e){error(e.message);}
     };
   }
-  return { products, suppliers, edit, startDelivery, delivery, addFromDelivery, supplierForm };
+  return { products, suppliers, edit, startDelivery, delivery, addFromDelivery, editDeliveryPackaging, supplierForm };
 }

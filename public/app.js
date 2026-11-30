@@ -206,6 +206,7 @@ document.addEventListener('click',e=>{
   if(action==='close-day')closeDayModal();
   if(action==='edit-product')inventoryUI.edit(id);
   if(action==='new-delivery-product')inventoryUI.addFromDelivery();
+  if(action==='edit-delivery-packaging')inventoryUI.editDeliveryPackaging(id);
   if(action==='new-supplier')inventoryUI.supplierForm();
   if(action==='edit-supplier')inventoryUI.supplierForm(state.suppliers[Number(button.dataset.index)].name);
   if(action==='price')priceModal(id);
