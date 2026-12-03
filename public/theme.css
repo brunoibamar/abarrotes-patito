@@ -105,3 +105,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.c
   .quick-cash button:hover{background:#dbe7cf;border-color:#86a571}
   tbody tr:hover{background:#e8ecda}
 }
+
+.scan-feedback p { margin: 0; color: #294c38; font-weight: 700; }
+.scan-feedback p:not(:empty) { margin-top: 12px; }
+.scan-feedback button { margin-top: 8px; }
+.scan-feedback button[hidden], #difference[hidden] { display: none; }
+.qty-controls button { width: auto; min-width: 48px; min-height: 48px; padding-inline: 10px; }
+.qty-controls button[data-action="weight"] { font-size: .95rem; font-weight: 700; }
+.qty-controls span { min-width: 44px; }
+.line-bottom { flex-wrap: wrap; gap: 8px; }
+.cart .remove { font-size: .95rem; font-weight: 650; }
+#pay-form .field > span, .pay-total span, .big-change span { font-size: 1.12rem; font-weight: 700; }
+.change-line { padding: 10px 16px; background: #eaf4ed; border-radius: 12px; font-weight: 700; gap: 10px; }
+.change-line strong { font-size: 1.85rem; }
+.delivery-counter > span, .delivery-line-result { font-size: 1rem; color: #385345; }
+.delivery-counter button { min-width: 44px; }
+.modal-actions { flex-wrap: wrap; }

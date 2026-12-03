@@ -219,7 +219,23 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
         const valid=p.unit==='kg'?Number.isFinite(weight)&&weight>=0&&Number.isSafeInteger(containers)&&containers>=0&&!needsWeight:Number.isSafeInteger(boxes)&&boxes>=0&&Number.isSafeInteger(loose)&&loose>=0;
         const qty=p.unit==='kg'?weight:boxes*p.pack+loose;
         const row=$(`#result-${p.id}`);invalid ||= !valid;
-        row.textContent=needsWeight?`Falta escribir el peso total de los ${containers} ${(CONTAINERS[p.container]||'envases').toLowerCase()}.` : !valid?'Revisa la cantidad. No se admiten valores negativos ni fracciones de piezas.':qty>0?`${containers?`${containers} ${(CONTAINERS[p.container]||'envases').toLowerCase()} · `:''}Llegan ${qty.toLocaleString('es-MX')} ${p.unit==='kg'?'kg':'piezas'} · Quedarán ${(Math.round((p.stock+qty)*1000)/1000).toLocaleString('es-MX')} en tienda`:'No llegó en esta entrega';
+        const number = value => value.toLocaleString('es-MX');
+        let received = `Llegan ${number(qty)} piezas`;
+        if (p.unit === 'kg') {
+          const packages = containers ? `${containers} ${(CONTAINERS[p.container] || 'envases').toLowerCase()} · ` : '';
+          received = `${packages}${number(Math.round(qty * 1000))} gramos = ${number(qty)} kg`;
+        } else if (boxes) {
+          const packageName = (CONTAINERS[p.container] || 'Cajas').toLowerCase();
+          const loosePieces = loose ? ` + ${number(loose)} sueltas` : '';
+          received = `${number(boxes)} ${packageName} de ${number(p.pack)}${loosePieces} = ${number(qty)} piezas`;
+        }
+        row.textContent = needsWeight
+          ? 'Escribe el peso total que marca la báscula.'
+          : !valid
+            ? 'Revisa el conteo. Usa cantidades positivas y piezas enteras.'
+            : qty > 0
+              ? `${received} · Quedarán ${number(Math.round((p.stock + qty) * 1000) / 1000)} ${p.unit === 'kg' ? 'kg' : 'piezas'} en tienda`
+              : 'No llegó en esta entrega';
         row.closest('.delivery-product').classList.toggle('has-delivery',valid&&qty>0);
         if(valid&&qty>0){types++;if(p.unit==='kg')kilos+=qty;else pieces+=qty;}
       }
