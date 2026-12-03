@@ -12,8 +12,20 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
   function products() {
     const state = getState();
     main.innerHTML = sectionHead('CATÁLOGO DE LA TIENDA','Mis productos','Aquí cambias los datos y precios de cada presentación.') +
-      `<div class="notice">${icon('truck')} ¿Llegó mercancía? Regístrala en <button class="inline-link" data-view="proveedores">Proveedores</button>. Aquí solo editas el catálogo y consultas existencias.</div>
-      <section class="panel"><div class="table-wrap"><table><thead><tr><th>Producto y tamaño</th><th>Precio de venta</th><th>Existencias</th><th>Acciones</th></tr></thead><tbody>${state.products.map(p => `<tr><td><strong>${esc(p.name)}</strong><small>${esc(p.detail)} · ${esc(p.supplier)}</small></td><td>${money(p.price)} / ${p.unit}</td><td><span class="stock-num">${p.stock.toLocaleString('es-MX')}</span> ${p.unit==='kg'?'kg':'piezas'}</td><td><div class="table-buttons"><button class="table-action" data-action="edit-product" data-id="${p.id}" aria-label="Editar ${esc(nameOf(p))}">Editar</button><button class="table-action" data-action="price" data-id="${p.id}" aria-label="Precio de ${esc(nameOf(p))}">Precio</button></div></td></tr>`).join('')}</tbody></table></div></section>
+      `<div class="notice">${icon('truck')} <span>Recibe mercancía en <button class="inline-link" data-view="proveedores">Proveedores</button></span></div>
+      <ul class="inventory-list" role="list" aria-label="Mis productos">
+        ${state.products.map(p => `<li class="panel inventory-item">
+          <div class="inventory-name"><h2>${esc(p.name)}</h2><p>${esc(p.detail)} · ${esc(p.supplier)}</p></div>
+          <dl class="inventory-values">
+            <div><dt>Precio de venta</dt><dd>${money(p.price)} <span>/ ${p.unit}</span></dd></div>
+            <div><dt>Existencias</dt><dd>${p.stock.toLocaleString('es-MX')} <span>${p.unit==='kg'?'kg':'piezas'}</span></dd></div>
+          </dl>
+          <div class="inventory-actions">
+            <button class="table-action" type="button" data-action="edit-product" data-id="${p.id}" aria-label="Editar ${esc(nameOf(p))}">Editar</button>
+            <button class="table-action" type="button" data-action="price" data-id="${p.id}" aria-label="Cambiar precio de ${esc(nameOf(p))}">Cambiar precio</button>
+          </div>
+        </li>`).join('')}
+      </ul>
       <div class="notice warning">${icon('info')} El huevo por pieza y por kilo conserva existencias separadas en esta demostración. La conversión se acordará con la tienda.</div>`;
   }
 

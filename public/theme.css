@@ -17,7 +17,6 @@ body{color:#293d30;background:radial-gradient(ellipse at 85% 0,#e4e9d98c,transpa
 .sidebar{background:linear-gradient(180deg,#e6ebdd,#dfe7d7);border-color:#b7c6b0}
 .brand{color:#315740}
 .header-right,.nav-button,.sidebar-foot{color:#50614e}
-.demo-strip{background:#e8dcba;color:#5c4c27}
 h1{color:#294632}
 .section-eyebrow{color:#365f42}
 .panel,.product,.cart,.delivery-product{background:var(--surface);border-color:var(--line)}
