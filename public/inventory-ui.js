@@ -12,8 +12,20 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
   function products() {
     const state = getState();
     main.innerHTML = sectionHead('CATÁLOGO DE LA TIENDA','Mis productos','Aquí cambias los datos y precios de cada presentación.') +
-      `<div class="notice">${icon('truck')} ¿Llegó mercancía? Regístrala en <button class="inline-link" data-view="proveedores">Proveedores</button>. Aquí solo editas el catálogo y consultas existencias.</div>
-      <section class="panel"><div class="table-wrap"><table><thead><tr><th>Producto y tamaño</th><th>Precio de venta</th><th>Existencias</th><th>Acciones</th></tr></thead><tbody>${state.products.map(p => `<tr><td><strong>${esc(p.name)}</strong><small>${esc(p.detail)} · ${esc(p.supplier)}</small></td><td>${money(p.price)} / ${p.unit}</td><td><span class="stock-num">${p.stock.toLocaleString('es-MX')}</span> ${p.unit==='kg'?'kg':'piezas'}</td><td><div class="table-buttons"><button class="table-action" data-action="edit-product" data-id="${p.id}" aria-label="Editar ${esc(nameOf(p))}">Editar</button><button class="table-action" data-action="price" data-id="${p.id}" aria-label="Precio de ${esc(nameOf(p))}">Precio</button></div></td></tr>`).join('')}</tbody></table></div></section>
+      `<div class="notice">${icon('truck')} <span>Recibe mercancía en <button class="inline-link" data-view="proveedores">Proveedores</button></span></div>
+      <ul class="inventory-list" role="list" aria-label="Mis productos">
+        ${state.products.map(p => `<li class="panel inventory-item">
+          <div class="inventory-name"><h2>${esc(p.name)}</h2><p>${esc(p.detail)} · ${esc(p.supplier)}</p></div>
+          <dl class="inventory-values">
+            <div><dt>Precio de venta</dt><dd>${money(p.price)} <span>/ ${p.unit}</span></dd></div>
+            <div><dt>Existencias</dt><dd>${p.stock.toLocaleString('es-MX')} <span>${p.unit==='kg'?'kg':'piezas'}</span></dd></div>
+          </dl>
+          <div class="inventory-actions">
+            <button class="table-action" type="button" data-action="edit-product" data-id="${p.id}" aria-label="Editar ${esc(nameOf(p))}">Editar</button>
+            <button class="table-action" type="button" data-action="price" data-id="${p.id}" aria-label="Cambiar precio de ${esc(nameOf(p))}">Cambiar precio</button>
+          </div>
+        </li>`).join('')}
+      </ul>
       <div class="notice warning">${icon('info')} El huevo por pieza y por kilo conserva existencias separadas en esta demostración. La conversión se acordará con la tienda.</div>`;
   }
 
@@ -219,7 +231,23 @@ export function createInventoryUI({ main, modal, getState, getCart, commit, rend
         const valid=p.unit==='kg'?Number.isFinite(weight)&&weight>=0&&Number.isSafeInteger(containers)&&containers>=0&&!needsWeight:Number.isSafeInteger(boxes)&&boxes>=0&&Number.isSafeInteger(loose)&&loose>=0;
         const qty=p.unit==='kg'?weight:boxes*p.pack+loose;
         const row=$(`#result-${p.id}`);invalid ||= !valid;
-        row.textContent=needsWeight?`Falta escribir el peso total de los ${containers} ${(CONTAINERS[p.container]||'envases').toLowerCase()}.` : !valid?'Revisa la cantidad. No se admiten valores negativos ni fracciones de piezas.':qty>0?`${containers?`${containers} ${(CONTAINERS[p.container]||'envases').toLowerCase()} · `:''}Llegan ${qty.toLocaleString('es-MX')} ${p.unit==='kg'?'kg':'piezas'} · Quedarán ${(Math.round((p.stock+qty)*1000)/1000).toLocaleString('es-MX')} en tienda`:'No llegó en esta entrega';
+        const number = value => value.toLocaleString('es-MX');
+        let received = `Llegan ${number(qty)} piezas`;
+        if (p.unit === 'kg') {
+          const packages = containers ? `${containers} ${(CONTAINERS[p.container] || 'envases').toLowerCase()} · ` : '';
+          received = `${packages}${number(Math.round(qty * 1000))} gramos = ${number(qty)} kg`;
+        } else if (boxes) {
+          const packageName = (CONTAINERS[p.container] || 'Cajas').toLowerCase();
+          const loosePieces = loose ? ` + ${number(loose)} sueltas` : '';
+          received = `${number(boxes)} ${packageName} de ${number(p.pack)}${loosePieces} = ${number(qty)} piezas`;
+        }
+        row.textContent = needsWeight
+          ? 'Escribe el peso total que marca la báscula.'
+          : !valid
+            ? 'Revisa el conteo. Usa cantidades positivas y piezas enteras.'
+            : qty > 0
+              ? `${received} · Quedarán ${number(Math.round((p.stock + qty) * 1000) / 1000)} ${p.unit === 'kg' ? 'kg' : 'piezas'} en tienda`
+              : 'No llegó en esta entrega';
         row.closest('.delivery-product').classList.toggle('has-delivery',valid&&qty>0);
         if(valid&&qty>0){types++;if(p.unit==='kg')kilos+=qty;else pieces+=qty;}
       }

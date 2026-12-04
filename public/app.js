@@ -86,7 +86,7 @@ function render() {
   animateView(main);
 }
 function renderSell() {
-  main.innerHTML = `<div class="selling"><section class="catalog"><p class="section-eyebrow">UNA VENTA A LA VEZ</p><h1>¿Qué vamos a vender?</h1><p class="subtitle">Escanea un producto o toca su imagen.</p><label class="search-box">${icon('search')}<span class="visually-hidden">Buscar por nombre o código de barras</span><input id="search" placeholder="Buscar producto o escanear código" value="${esc(query)}" autocomplete="off"><span class="scan-icon">${icon('scan')}</span></label><div class="chips" aria-label="Categorías">${['Todos',...CATEGORIES].map(c=>`<button class="chip ${category===c?'active':''}" data-category="${c}" aria-pressed="${category===c}">${c}</button>`).join('')}</div><div id="product-grid" class="product-grid"></div><div class="catalog-foot">${icon('check',18)} Puedes vender sin conexión a internet.</div></section><aside class="cart" aria-label="Compra actual"><div class="cart-heading"><h2>${icon('bag')} Esta compra</h2><span class="count-badge" id="cart-count"></span></div><div class="cart-body" id="cart-body"></div><div class="cart-footer"><div class="total-line"><span>Total a cobrar</span><strong id="cart-total"></strong></div><button class="primary full pay-button" data-action="pay" id="pay">${icon('cash')} Cobrar</button><p class="cash-only">${icon('shield',16)} Pago en efectivo</p><button class="clear-cart" data-action="clear" id="clear">Cancelar esta compra</button></div></aside></div>`;
+  main.innerHTML = `<div class="selling"><section class="catalog"><p class="section-eyebrow">UNA VENTA A LA VEZ</p><h1>¿Qué vamos a vender?</h1><p class="subtitle">Escanea un producto o toca su imagen.</p><label class="search-box">${icon('search')}<span class="visually-hidden">Buscar por nombre o código de barras</span><input id="search" placeholder="Buscar producto o escanear código" value="${esc(query)}" autocomplete="off"><span class="scan-icon">${icon('scan')}</span></label><div class="scan-feedback"><p id="scan-status" role="status"></p><button class="secondary" type="button" data-action="find-scanned-product" hidden>Buscar por nombre</button></div><div class="chips" aria-label="Categorías">${['Todos',...CATEGORIES].map(c=>`<button class="chip ${category===c?'active':''}" data-category="${c}" aria-pressed="${category===c}">${c}</button>`).join('')}</div><div id="product-grid" class="product-grid"></div><div class="catalog-foot">${icon('check',18)} Puedes vender sin conexión a internet.</div></section><aside class="cart" aria-label="Compra actual"><div class="cart-heading"><h2>${icon('bag')} Esta compra</h2><span class="count-badge" id="cart-count"></span></div><div class="cart-body" id="cart-body"></div><div class="cart-footer"><div class="total-line"><span>Total a cobrar</span><strong id="cart-total"></strong></div><button class="primary full pay-button" data-action="pay" id="pay">${icon('cash')} Cobrar</button><p class="cash-only">${icon('shield',16)} Pago en efectivo</p><button class="clear-cart" data-action="clear" id="clear">Cancelar esta compra</button></div></aside></div>`;
   renderGrid(); renderCart();
 }
 function normalize(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
@@ -99,28 +99,35 @@ function renderCart(changedId) {
   $('#cart-count').textContent = `${cart.length} ${cart.length===1?'producto':'productos'}`;
   $('#cart-body').innerHTML = cart.length ? cart.map(l => {
     const p = state.products.find(p=>p.id===l.id);
-    return `<div class="cart-line" data-line-id="${p.id}"><div class="line-top"><span>${esc(p.name)}<small class="cart-variant">${esc(p.detail)}</small></span><span class="line-price">${money(lineTotal(p,l.qty))}</span></div><div class="line-bottom"><div class="qty-controls">${p.unit==='kg'?`<button data-action="weight" data-id="${p.id}" aria-label="Cambiar peso de ${esc(p.name)}">✎</button><span>${l.qty.toLocaleString('es-MX')} kg</span>`:`<button data-action="decrease" data-id="${p.id}" aria-label="Quitar una unidad de ${esc(p.name)}">−</button><span>${l.qty}</span><button data-action="increase" data-id="${p.id}" aria-label="Agregar una unidad de ${esc(p.name)}">+</button>`}</div><button class="remove" data-action="remove" data-id="${p.id}">Quitar</button></div></div>`;
+    return `<div class="cart-line" data-line-id="${p.id}"><div class="line-top"><span>${esc(p.name)}<small class="cart-variant">${esc(p.detail)}</small></span><span class="line-price">${money(lineTotal(p,l.qty))}</span></div><div class="line-bottom"><div class="qty-controls">${p.unit==='kg'?`<button data-action="weight" data-id="${p.id}" aria-label="Cambiar peso de ${esc(p.name)}">Cambiar peso</button><span>${l.qty.toLocaleString('es-MX')} kg</span>`:`<button data-action="decrease" data-id="${p.id}" aria-label="Quitar una unidad de ${esc(p.name)}">−</button><span>${l.qty}</span><button data-action="increase" data-id="${p.id}" aria-label="Agregar una unidad de ${esc(p.name)}">+</button>`}</div><button class="remove" data-action="remove" data-id="${p.id}">Quitar producto</button></div></div>`;
   }).join('') : `<div class="cart-empty"><div class="empty-icon">${icon('bag')}</div><strong>Todo listo para comenzar</strong><p>Escanea un producto<br>o elígelo de la pantalla.</p></div>`;
   $('#cart-total').textContent = money(total(cart,state.products));
   $('#pay').disabled = !cart.length; $('#clear').disabled = !cart.length;
   if(changedId)animateCart(main,changedId);
 }
-function addProduct(id) {
+function addProduct(id, scanned = false) {
   rollover();
   const p = state.products.find(p=>p.id===id);
-  if(p.unit==='kg') { weightModal(p); return; }
+  if(p.unit==='kg') { weightModal(p, scanned); return; }
   const line = cart.find(l=>l.id===id);
-  if ((line?.qty||0)+1 > p.stock) { toast(`Solo quedan ${p.stock} de ${p.name}.`); return; }
+  if ((line?.qty||0)+1 > p.stock) { const message = `Solo quedan ${p.stock} de ${p.name}.`; if (scanned) scanFeedback(message); else toast(message); return; }
   if(line) line.qty++; else cart.push({id,qty:1});
-  renderCart(id); productAdded(main,id); toast(`${p.name} agregado`);
+  renderCart(id); productAdded(main,id);
+  if (scanned) scanFeedback(`Agregaste ${p.name} · ${p.detail}. ${cart.find(l=>l.id===id).qty} en esta compra.`);
+  else toast(`${p.name} agregado`);
+}
+function scanFeedback(message, offerSearch = false) {
+  $('#scan-status').textContent = message;
+  $('[data-action=find-scanned-product]').hidden = !offerSearch;
 }
 function scan(code) {
   const p = state.products.find(p=>p.code && p.code===code.trim());
-  if(!p) { toast('Este código no está registrado. Busca el producto por nombre.'); return; }
   if(view!=='vender') { view='vender'; query=''; render(); }
-  addProduct(p.id); query=''; $('#search').value=''; renderGrid();
+  if(!p) { scanFeedback('Código no registrado.', true); return; }
+  scanFeedback('');
+  addProduct(p.id, true); query=''; $('#search').value=''; renderGrid();
 }
-function weightModal(p) {
+function weightModal(p, scanned = false) {
   const line = cart.find(l=>l.id===p.id);
   showModal('Pesar y agregar', `${esc(p.name)} · ${money(p.price)} por kilo`, `<form id="weight-form"><label class="field"><span>¿Tu báscula muestra gramos o kilos?</span><select name="weightUnit"><option value="g">Gramos · ejemplo: 250</option><option value="kg">Kilos · ejemplo: 0.250</option></select></label><label class="field"><span>Peso que marca la báscula</span><input name="weight" type="number" inputmode="decimal" value="${line?Math.round(line.qty*1000):''}" required></label><div class="notice">Pesa el producto y escribe la lectura. En esta demo la báscula no está conectada a la tablet.</div><div id="weight-cost" class="pay-total" aria-live="polite"></div><div id="form-error" class="form-error" role="alert"></div><button class="primary full" type="submit">Agregar a la compra</button></form>`);
   const input = $('[name=weight]',modal),unit=$('[name=weightUnit]',modal);
@@ -128,27 +135,27 @@ function weightModal(p) {
   function update(){const grams=unit.value==='g';input.min=grams?'1':'0.001';input.max=String(p.stock*(grams?1000:1));input.step=grams?'1':'0.001';input.placeholder=grams?'Ejemplo: 250':'Ejemplo: 0.250';$('#weight-cost').innerHTML=`<span>${input.value?`${Number(input.value).toLocaleString('es-MX')} ${grams?'gramos':'kilos'}`:'Importe por este peso'}</span><strong>${money(lineTotal(p,kilos()||0))}</strong>`;}
   input.addEventListener('input',update);
   unit.onchange=()=>{if(input.value)input.value=unit.value==='g'?Math.round(Number(input.value)*1000):Number(input.value)/1000;update();};update();
-  $('#weight-form').onsubmit = event => { event.preventDefault(); const qty = kilos(); if(!Number.isFinite(qty)||qty<=0||qty>p.stock) return error('Revisa el peso y la existencia disponible.'); if(line) line.qty=qty; else cart.push({id:p.id,qty}); modal.close(); renderCart(); toast('Peso agregado a la compra'); };
+  $('#weight-form').onsubmit = event => { event.preventDefault(); const qty = kilos(); if(!Number.isFinite(qty)||qty<=0||qty>p.stock) return error('Revisa el peso y la existencia disponible.'); if(line) line.qty=qty; else cart.push({id:p.id,qty}); modal.close(); renderCart(); if (scanned) scanFeedback(`Agregaste ${p.name} · ${p.detail}. ${qty.toLocaleString('es-MX')} kg en esta compra.`); else toast('Peso agregado a la compra'); };
 }
 function payModal() {
   if(!cart.length) return;
   const amount = total(cart,state.products); saleToken = crypto.randomUUID();
-  showModal('Cobrar en efectivo', 'Escribe cuánto dinero te entregó el cliente.', `<div class="pay-total"><span>Total de esta compra</span><strong>${money(amount)}</strong></div><form id="pay-form"><label class="field"><span>Dinero recibido</span><input id="received" class="money-input" name="received" type="text" inputmode="decimal" autocomplete="off" placeholder="$0.00" required></label><div class="quick-cash"><button type="button" data-cash="${amount}">Exacto</button>${[5000,10000,20000].map(c=>`<button type="button" data-cash="${c}">${money(c).replace('.00','')}</button>`).join('')}</div><div class="keypad">${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map(k=>`<button type="button" data-key="${k}" aria-label="${k==='⌫'?'Borrar último dígito':k}">${k}</button>`).join('')}</div><div class="change-line" aria-live="polite"><span id="change-label">Cambio por entregar</span><strong id="change">$0.00</strong></div><div id="form-error" class="form-error" role="alert"></div><button class="primary full" id="confirm-pay" type="submit" disabled>Confirmar cobro</button></form>`);
+  showModal('Cobrar en efectivo', 'Escribe cuánto dinero te entregó el cliente.', `<div class="pay-total"><span>Total a cobrar</span><strong>${money(amount)}</strong></div><form id="pay-form"><label class="field"><span>Me entregaron</span><input id="received" class="money-input" name="received" type="text" inputmode="decimal" autocomplete="off" placeholder="$0.00" required></label><div class="quick-cash"><button type="button" data-cash="${amount}">Exacto</button>${[5000,10000,20000].map(c=>`<button type="button" data-cash="${c}">${money(c).replace('.00','')}</button>`).join('')}</div><div class="change-line" aria-live="polite"><span id="change-label">Devuelve</span><strong id="change">—</strong></div><div class="keypad">${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map(k=>`<button type="button" data-key="${k}" aria-label="${k==='⌫'?'Borrar último dígito':k}">${k}</button>`).join('')}</div><div id="form-error" class="form-error" role="alert"></div><button class="primary full" id="confirm-pay" type="submit" disabled>Confirmar cobro</button></form>`);
   $('#received').addEventListener('input',updateChange);
   $('#pay-form').onsubmit = event => { event.preventDefault();
     try {
       rollover(); const received = parseMoney($('#received').value); const result = sell(state,cart,received,new Date(),saleToken);
       if(!commit(result.state)) return;
       cart=[]; render();
-      showModal('Venta guardada', '', `<div class="success"><div class="success-mark">${icon('check')}</div><h2>¡Listo, cobro registrado!</h2><p>Recibiste ${money(received)} por una compra de ${money(result.sale.amount)}.</p><div class="big-change"><span>Entrega de cambio</span><strong>${money(result.change)}</strong></div><button class="primary full" data-action="new-sale">Nueva venta</button></div>`);
+      showModal('Venta guardada', '', `<div class="success"><div class="success-mark">${icon('check')}</div><h2>¡Listo, cobro registrado!</h2><p>Recibiste ${money(received)} por una compra de ${money(result.sale.amount)}.</p><div class="big-change"><span>Devuelve</span><strong>${money(result.change)}</strong></div><button class="primary full" data-action="new-sale">Nueva venta</button></div>`);
     } catch(e) { error(e.message); }
   };
 }
 function parseMoney(s) { const normalized = String(s).replace(',','.').trim(); return /^\d+(\.\d{0,2})?$/.test(normalized) ? Math.round(Number(normalized)*100) : NaN; }
 function updateChange() {
   const received = parseMoney($('#received').value), amount = total(cart,state.products), valid = Number.isInteger(received);
-  $('#change-label').textContent = valid && received<amount ? 'Falta por recibir' : 'Cambio por entregar';
-  $('#change').textContent = money(valid?Math.abs(received-amount):0);
+  $('#change-label').textContent = valid && received<amount ? 'Falta recibir' : 'Devuelve';
+  $('#change').textContent = valid ? money(Math.abs(received-amount)) : '—';
   $('#change').style.color = valid && received<amount ? '#a13e31':'';
   $('#confirm-pay').disabled = !valid||received<amount;
 }
@@ -159,11 +166,35 @@ function cashModal(out=false) {
   showModal(out?'Pagar otro gasto':'Poner dinero para dar cambio',out?'Anota qué pagaste y cuánto salió del cajón.':'Ejemplo: si pones $200 de tu bolsa para dar cambio, anota $200 aquí. No cuenta como venta.',`<form id="cash-form"><label class="field"><span>Importe en pesos</span><input name="amount" inputmode="decimal" placeholder="0.00" required></label><label class="field"><span>Motivo</span><input name="reason" maxlength="80" placeholder="${out?'Ejemplo: compra de bolsas':'Ejemplo: fondo para dar cambio'}" required></label><div id="form-error" class="form-error" role="alert"></div><button class="primary full">Guardar ${out?'retiro':'entrada'}</button></form>`);
   $('#cash-form').onsubmit=e=>{e.preventDefault();const data=new FormData(e.currentTarget),amount=parseMoney(data.get('amount')),reason=data.get('reason').trim();if(!Number.isInteger(amount)||amount<=0||!reason)return error('Escribe un importe mayor a cero y el motivo.');if(out&&amount>expectedCash(state))return error('El retiro supera el efectivo registrado en caja.');if(commit({...state,movements:[...state.movements,{amount:out?-amount:amount,reason,time:new Date().toISOString()}]})){modal.close();render();toast('Movimiento guardado');}};
 }
-function closeDayModal() {
-  const expected=expectedCash(state);
-  showModal('Cerrar caja','Cuenta el efectivo que tienes y escribe la cantidad.',`<div class="pay-total"><span>Debería haber</span><strong>${money(expected)}</strong></div><form id="close-form"><label class="field"><span>Efectivo contado, en pesos</span><input name="counted" inputmode="decimal" required placeholder="0.00"></label><div id="difference" class="notice">Las ventas de hoy seguirán visibles. El dinero contado será el nuevo saldo de caja.</div><div id="form-error" class="form-error" role="alert"></div><button class="primary full">Guardar cierre de caja</button></form>`);
-  $('[name=counted]',modal).oninput=e=>{const counted=parseMoney(e.target.value);$('#difference').textContent=Number.isInteger(counted)?`Diferencia: ${money(counted-expected)}. El saldo de caja quedará en ${money(counted)}.`:'Escribe una cantidad válida.';};
-  $('#close-form').onsubmit=e=>{e.preventDefault();const counted=parseMoney(new FormData(e.currentTarget).get('counted'));if(!Number.isInteger(counted)||counted<0)return error('Revisa el efectivo contado.');if(commit({...state,cashBase:counted,movements:[],closures:[...state.closures.filter(c=>c.day>=weekStart()),{day:dateKey(),counted,expected,difference:counted-expected}]})){modal.close();render();toast('Cierre guardado. El efectivo contado se conserva en caja.');}};
+function cashDifference(counted, expected) {
+  const difference = counted - expected;
+  if (difference === 0) return 'El efectivo coincide con lo esperado.';
+  return `Hay ${money(Math.abs(difference))} ${difference < 0 ? 'menos' : 'más'} de lo esperado.`;
+}
+function closeDayModal(previousCount = '') {
+  const expected = expectedCash(state);
+  showModal('Cuenta el efectivo', 'Cuenta cuánto dinero hay en el cajón y escríbelo abajo.', `<div class="pay-total"><span>Efectivo esperado</span><strong>${money(expected)}</strong></div><form id="close-form"><label class="field"><span>Escribe cuánto hay, en pesos</span><input name="counted" inputmode="decimal" required placeholder="0.00" value="${esc(previousCount)}"></label><p id="difference" class="notice" aria-live="polite" hidden></p><div id="form-error" class="form-error" role="alert"></div><button class="primary full" type="submit">Revisar corte</button></form>`);
+  const input = $('[name=counted]', modal);
+  const preview = $('#difference', modal);
+  input.oninput = () => {
+    const counted = parseMoney(input.value);
+    preview.hidden = !Number.isSafeInteger(counted);
+    preview.textContent = preview.hidden ? '' : cashDifference(counted, expected);
+  };
+  input.oninput();
+  $('#close-form', modal).onsubmit = event => {
+    event.preventDefault();
+    const counted = parseMoney(input.value);
+    if (!Number.isSafeInteger(counted) || counted < 0) return error('Revisa el efectivo contado.');
+    showModal('Revisa y confirma', cashDifference(counted, expected), `<div class="pay-total"><span>Efectivo contado y nuevo saldo de caja</span><strong>${money(counted)}</strong></div><div id="form-error" class="form-error" role="alert"></div><div class="modal-actions"><button class="secondary" id="edit-cash-count">Corregir cantidad</button><button class="primary" id="confirm-cash-close">Guardar corte</button></div>`);
+    $('#edit-cash-count', modal).onclick = () => closeDayModal((counted / 100).toFixed(2));
+    $('#confirm-cash-close', modal).onclick = () => {
+      if (expectedCash(state) !== expected) return error('El saldo cambió. Toca Corregir cantidad para volver a revisar.');
+      if (commit({...state, cashBase:counted, movements:[], closures:[...state.closures.filter(c=>c.day>=weekStart()), {day:dateKey(), counted, expected, difference:counted-expected}]})) {
+        modal.close(); render(); toast('Corte guardado. El efectivo contado se conserva en caja.');
+      }
+    };
+  };
 }
 function priceModal(id) {
   const p=state.products.find(p=>p.id===id);
@@ -192,6 +223,9 @@ document.addEventListener('click',e=>{
   if(button.dataset.cash){$('#received').value=(Number(button.dataset.cash)/100).toFixed(2);updateChange();return;}
   if(button.dataset.key){const input=$('#received'),key=button.dataset.key;if(key==='⌫')input.value=input.value.slice(0,-1);else if(key!=='.'||!input.value.includes('.'))input.value+=key;updateChange();return;}
   const action=button.dataset.action,id=button.dataset.id;
+  if(action==='find-scanned-product'){
+    query=''; category='Todos'; renderSell(); $('#search').focus();
+  }
   if(action==='close')modal.close();
   if(action==='new-sale'){modal.close();$('#search')?.focus();}
   if(action==='pay')payModal();
@@ -214,7 +248,7 @@ document.addEventListener('click',e=>{
   if(action==='visit')visitModal(Number(button.dataset.index));
   if(action==='refund')refundModal(id);
 });
-main.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;renderGrid();}});
+main.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;scanFeedback('');renderGrid();}});
 main.addEventListener('keydown',e=>{if(e.target.id==='search'&&e.key==='Enter'){e.preventDefault();scan(e.target.value);}});
 let scannerBuffer='',lastKey=0;
 document.addEventListener('keydown',e=>{
